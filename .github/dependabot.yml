@@ -7,5 +7,17 @@ updates:
         patterns: ["*"]
     schedule:
       interval: "weekly"
-    cooldown:
-      default-days: 7
+  - package-ecosystem: "nuget"
+    directory: "/"
+    groups:
+      nuget:
+        patterns: ["*"]
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "npm"
+    directory: "/ClientApp"
+    groups:
+      npm:
+        patterns: ["*"]
+    schedule:
+      interval: "weekly"

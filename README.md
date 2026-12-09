@@ -1,191 +1,137 @@
-# App Service Builder: ASP.NET HTTP sample
+# FQ Büro – Pult-Reservation
 
-A standalone, minimal ASP.NET app for learning how to deploy committed GitHub
-source with [App Service Builder](https://builder.appservice.azure.com/docs/). The app
-targets .NET 10 and has no NuGet package dependencies.
+Web-App (auch als PWA aufs Handy installierbar), mit der Mitarbeitende und Gäste Pulte im Büro reservieren und sich beim Betreten des Büros anmelden (Check-in).
 
-## Preview
+- **Frontend:** React 19 + TypeScript + Vite, PWA (`ClientApp/`)
+- **Backend:** ASP.NET Core 10, Minimal APIs (`Program.cs`, `Web/`, `Application/`)
+- **Daten:** Azure SQL über EF Core (`Infrastructure/`)
+- **Login:** Microsoft Entra ID (Mitarbeitende) und Gast-Login per E-Mail-Link
+- **E-Mail:** Azure Communication Services
+- **Hosting:** Azure App Service Builder (`builder.yaml`, Port 8080, Health-Check `/health`)
 
-The visual workbench is served directly at `/`, without a redirect.
+## Funktionen
 
-![The daylight .NET root workbench with official logo, public greeting, runtime facts, and inline HTTP request controls](docs/images/sample.png)
-
-Real local rendering in Microsoft Edge, not evidence of an Azure deployment.
-ASP.NET documentation is separate from Builder documentation. **Customize the
-public greeting** discloses the source variable `SAMPLE_GREETING`; it does not
-infer your fork or edit your deployment.
-
-**App Service Builder is in Private Preview. Use this sample for development and
-testing, not production.** Local validation does not establish preview runtime
-availability or end-to-end deployment readiness. A live preview deployment of
-this sample has not been qualified.
-
-## Features
-
-| Endpoint | Response |
+| Bereich | Was es kann |
 | --- | --- |
-| `GET /` | HTTP 200, `text/html; charset=utf-8`, responsive .NET workbench displaying the public greeting |
-| `GET /health` | HTTP 200, `OK` followed by a newline |
-| Unknown path | HTTP 404 |
+| Plan | Grundriss mit allen Pulten, eingefärbt nach Verfügbarkeit für Tag und Zeitraum. Auf dem Handy zusätzlich als Liste. |
+| Reservieren | In 30-Minuten-Schritten, für sich selbst oder für andere Personen (auch neue Gäste per E-Mail). Tagesbelegung als antippbare Zeitleiste. |
+| Serien | Wiederkehrend, z. B. jeden Montag oder Mo/Mi alle 2 Wochen, bis zu einem Datum. Mit Vorschau, belegte Termine werden übersprungen. |
+| Fest vergebene Pulte | Im Admin einer Person zuweisen. Diese Pulte sind nicht reservierbar. |
+| Check-in | Für Personen ohne Schlüssel, per QR-Code beim Eingang (`/checkin?src=qr`) oder in der App. Auch ohne Reservation möglich, ein Pult kann optional gleich mitgebucht werden. Die Erklärung muss akzeptiert werden, die Version wird gespeichert. Beim Auschecken wird das Pult für den Rest des Tages freigegeben. |
+| E-Mails | Bestätigung bei Reservation, Serie, Storno und Check-in. Immer mit den Verhaltensregeln. Wer für jemand anderen bucht, erhält eine Kopie. |
+| Admin | Grundriss hochladen (PNG/JPG/WebP), Pulte per Drag-and-drop platzieren, mehrere Bereiche/Stockwerke. Benutzer verwalten (Schlüssel, Admin, aktiv), Texte bearbeiten (Check-in-Erklärung, Verhaltensregeln), Anwesenheitsliste mit CSV-Export, QR-Aushang zum Drucken. |
 
-`SAMPLE_GREETING` changes the deliberately public greeting. The app does not
-require credentials or expose environment diagnostics. `builder.yaml` describes
-one .NET 10 web component, listening on port 8080 with `/health` as its health
-check. The manifest relies on Builder defaults for root routing, port 8080, and
-HTTP 200 as the successful health-check status.
+Sicherheit: Session-Cookie (HttpOnly, SameSite=Lax), keine Tokens im Browser, CSRF-Schutz über den Header `X-CSRF`, serialisierte Transaktion gegen Doppelbuchungen. Gäste sehen keine Namen anderer Personen.
 
-Open `/` for the visual showcase and template thumbnail view. It uses
-self-contained HTML, CSS, and JavaScript with no external assets or packages.
-The request buttons fetch the actual endpoints and display their status and content
-type. The root request summarizes the returned HTML title and public greeting;
-the health request shows the exact text body. HTML is parsed without executing it
-and the summary is inserted as text. Errors remain visible; the page does not
-report deployment status. The root link remains usable without JavaScript; inspect `/health` with curl when scripts are off. The health control stays inline, with visible errors and retry via the same button.
+## Projektstruktur
 
-## Getting Started
-
-### Prerequisites
-
-- Git and a [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-  on Windows, macOS, or Linux. `global.json` requires SDK `10.0.100` or a later
-  stable .NET 10 feature band; preview SDKs are not selected.
-- For the optional smoke test: Bash and `curl`, with port 8080 available.
-- For deployment: access to the App Service Builder Private Preview, an authorized
-  Azure subscription/resource group, and GitHub source access in the Portal.
-  Use a location available to your preview subscription; this sample does not
-  promise availability in any particular region.
-
-### Installation
-
-Fork [this repository](https://github.com/AzureAppService/app-service-builder-dotnet)
-to your own GitHub account, then clone your fork. Replace `YOUR-GITHUB-USER`:
-
-```sh
-git clone https://github.com/YOUR-GITHUB-USER/app-service-builder-dotnet.git
-cd app-service-builder-dotnet
-dotnet --version
+```
+Program.cs                 Einstieg
+Domain/                    Entitäten
+Application/               Geschäftslogik (Buchungen, Serien, Check-in, E-Mail-Texte), In-Memory-Store
+Web/                       API-Endpunkte, Auth (Cookie, Gast-Link), Rechte
+Infrastructure/            EF Core/Azure SQL, Entra ID (OIDC), Azure Communication Services
+ClientApp/                 React-App (Quellcode)
+wwwroot/                   Gebaute React-App (wird committet, siehe unten)
 ```
 
-The application and `builder.yaml` are already at the repository root; no archive
-extraction or monorepo subdirectory selection is needed. Keep `global.json`,
-`Directory.Build.props`, and `NuGet.Config` with the project. They isolate SDK
-selection, parent MSBuild properties, and public NuGet sources, respectively.
-The explicit `--configfile NuGet.Config` below avoids inherited package feeds.
+## Lokal entwickeln
 
-### Quickstart: run locally
-
-From the repository root:
+Voraussetzungen: .NET 10 SDK und Node.js 22+.
 
 ```sh
-dotnet publish -c Release -o bin/sample-publish --configfile NuGet.Config
-dotnet bin/sample-publish/BuilderDotnetSample.dll
+# Terminal 1 – Backend im Demo-Modus (In-Memory-Daten, Entwickler-Login, E-Mails im Log)
+dotnet run --environment Development
+
+# Terminal 2 – Frontend mit Hot Reload
+cd ClientApp
+npm install
+npm run dev          # http://localhost:5173 (leitet /api und /auth an :8080 weiter)
 ```
 
-In another terminal:
+Auf der Login-Seite erscheint im Development-Modus «Entwickler-Anmeldung»: eine beliebige E-Mail eingeben, optional mit Admin- oder Schlüssel-Rechten. Versandte E-Mails stehen im Konsolen-Log und unter `/api/dev/mails`.
+
+Nach Änderungen am Frontend den Build aktualisieren und committen:
 
 ```sh
-curl -i http://localhost:8080/
-curl -i http://localhost:8080/health
-curl -i http://localhost:8080/not-found
+cd ClientApp && npm run build   # schreibt nach ../wwwroot
 ```
 
-Expect the responses in the table above. `Program.cs` explicitly binds
-`http://0.0.0.0:8080`; changing `PORT` or `ASPNETCORE_URLS` does not change that
-binding. Stop the local process with Ctrl+C.
+> `wwwroot/` wird bewusst committet. So funktioniert das Deployment auch dann, wenn die Build-Umgebung kein Node.js hat. Ist Node vorhanden, baut `dotnet publish -c Release` das Frontend automatisch neu (abschaltbar mit `-p:SkipClientBuild=true`).
 
-### Local validation
+## Einrichtung in Azure
 
-On macOS, Linux, or a Bash environment with the required tools:
+### 1. Azure SQL
+
+1. Azure SQL Database anlegen (für den Start reicht ein Serverless-Tarif).
+2. Verbindungszeichenfolge als Variable `ConnectionStrings__Default` setzen. Empfohlen ist die Managed Identity der App:
+   `Server=tcp:<server>.database.windows.net,1433;Database=<db>;Authentication=Active Directory Default;Encrypt=True;`
+   Der Managed Identity in der Datenbank Rechte geben (`CREATE USER [<app-name>] FROM EXTERNAL PROVIDER; ALTER ROLE db_owner ADD MEMBER [<app-name>];`).
+3. **Vor dem ersten Produktiv-Deployment einmal die Migration erzeugen und committen:**
+   ```sh
+   dotnet tool install --global dotnet-ef
+   dotnet ef migrations add InitialCreate --output-dir Infrastructure/Migrations
+   ```
+   Beim Start wendet die App ausstehende Migrationen automatisch an. Ohne Migrationen legt sie das Schema mit `EnsureCreated` an. Das reicht zum Testen, macht spätere Schemaänderungen aber schwierig.
+
+### 2. Entra ID (Microsoft-Login)
+
+1. Unter Entra ID → App-Registrierungen eine neue Registrierung anlegen (*nur Konten in diesem Organisationsverzeichnis*).
+2. Umleitungs-URI (Plattform «Web»): `https://<ihre-app>/signin-oidc`
+3. Ein Client-Geheimnis erstellen.
+4. Variablen setzen: `AzureAd__TenantId`, `AzureAd__ClientId`, `AzureAd__ClientSecret`.
+5. Optional, damit die E-Mail sicher im Token steht: unter Tokenkonfiguration den optionalen Claim `email` hinzufügen. Ohne diesen Claim wird `preferred_username` (UPN) verwendet.
+
+### 3. Azure Communication Services (E-Mail)
+
+1. Eine Communication-Services-Ressource und eine Email-Communication-Ressource mit Domäne anlegen (Azure-verwaltete Domäne oder eigene, z. B. `firma.ch`) und beide verbinden.
+2. Variablen setzen:
+   - `Email__AcsConnectionString` (oder `Email__AcsEndpoint` mit Managed Identity und der Rolle «Communication and Email Service Owner»)
+   - `Email__SenderAddress`, z. B. `DoNotReply@<domain>`
+   - optional `Email__ReplyTo`, z. B. `buero@firma.ch`
+
+### 4. App-Einstellungen
+
+| Variable | Beispiel | Zweck |
+| --- | --- | --- |
+| `Office__Name` | `FQ Büro` | Name in App und E-Mails |
+| `Office__PublicBaseUrl` | `https://buero.firma.ch` | Links in E-Mails und im QR-Code |
+| `Office__AdminEmails__0` | `markus@firma.ch` | Wird beim nächsten Login Admin |
+| `Office__EmployeeEmailDomains__0` | `firma.ch` | Diese Domänen müssen sich mit Microsoft anmelden, nicht per Gast-Link |
+| `Office__OpenFrom` / `Office__OpenTo` | `06:00` / `22:00` | Buchbarer Zeitraum |
+| `Office__MaxDaysAhead` | `90` | Einzelbuchungen max. so viele Tage im Voraus |
+| `Office__MaxSeriesDays` | `365` | Serien max. so weit in die Zukunft |
+| `Auth__GuestLinkMinutes` | `20` | Gültigkeit des Gast-Anmeldelinks |
+
+In Produktion startet die App nur, wenn Datenbank und E-Mail konfiguriert sind (Fail-fast). Ohne Entra-Konfiguration ist nur der Gast-Login aktiv.
+
+### 5. Deployment (App Service Builder)
+
+Wie bisher: Commit auf `main` pushen, im Builder-Portal deployen. `builder.yaml` startet `dotnet FqOfficeReservation.dll` auf Port 8080 mit Health-Check `/health`.
+
+### 6. Nach dem ersten Login
+
+1. Mit einem Konto aus `Office__AdminEmails` anmelden → **Admin**.
+2. **Grundriss & Pulte:** Plan hochladen (PDF vorher als PNG exportieren), die Beispiel-Pulte P01–P24 verschieben, umbenennen oder löschen und feste Pulte zuweisen.
+3. **Benutzer:** Bei Personen mit Büroschlüssel «Schlüssel» anhaken. Alle anderen müssen einchecken.
+4. **Texte:** Check-in-Erklärung und Verhaltensregeln anpassen (die Standardtexte sind Vorlagen).
+5. **QR-Code:** Aushang drucken und beim Eingang aufhängen.
+
+## PWA aufs Handy
+
+- **iPhone (Safari):** Teilen → «Zum Home-Bildschirm»
+- **Android (Chrome):** Menü → «App installieren»
+
+Der Service Worker speichert nur die App-Oberfläche zwischen. Reservationen und Login gehen immer übers Netz.
+
+## Tests
 
 ```sh
 bash scripts/smoke-test.sh
 ```
 
-The script publishes independently, starts and stops only its own processes, and
-checks root HTML, encoded greeting content, exact health bodies, query strings,
-unsupported POST/HEAD methods (405), and HTTP 404 (including the removed showcase route)
-with unset, empty, customized, and HTML-sensitive `SAMPLE_GREETING` values.
-It uses port 8080 by default; stop your earlier local run first. If another
-application owns that port, run `SMOKE_TEST_PORT=8097 bash scripts/smoke-test.sh`
-with an available port. That test-only Kestrel endpoint override checks HTTP
-behavior on loopback; it does not verify the normal port 8080 binding.
-The GitHub Actions workflow runs the same check on pull requests and changes to
-`main`. Generated `bin/` and `obj/` files are not committed.
+Das Skript baut die App, startet sie im In-Memory-Modus und prüft Health-Check, SPA-Auslieferung, PWA-Manifest, Login-Schutz, CSRF-Schutz und 404-Verhalten. Die GitHub Action `validate.yml` führt es bei jedem Push und Pull Request aus.
 
-## Demo
+## Datenschutz
 
-### Deploy your fork through the Portal
-
-Follow the [Portal quickstart](https://builder.appservice.azure.com/docs/quickstarts/portal/)
-for the currently available Private Preview experience.
-
-1. Ensure your fork's `main` branch contains the sample files. Open the App Service
-   Builder Portal and create an app in your authorized subscription and resource
-   group, using a location available to your preview subscription.
-2. Authorize GitHub source access through the Portal. Select **your fork**, its
-   **main** branch, and the **repository root** as the source root. Keep
-   `builder.yaml` at that root. Do not select the upstream repository if you plan
-   to change and deploy your own code.
-3. Explicitly start a deployment using the Portal's deploy action. Wait for a
-   successful terminal deployment state; source authorization or saving a source
-   selection alone does not prove that an app is running.
-4. Open the runtime URL shown for your app. Verify `/` returns the HTML workbench
-   and public greeting, and `/health` returns HTTP 200 with `OK`. If deployment fails, inspect its logs
-   before retrying; do not treat an accepted request as successful deployment.
-
-The manifest selects .NET platform version `"10"` and the standard publish path,
-with no custom build command or output override. The start command is
-`dotnet BuilderDotnetSample.dll`. Local publish validates that assembly name, not
-the build image or live deployment pipeline.
-
-### Change and redeploy
-
-For a code change, edit your fork, commit, and push to the configured `main`
-branch. Then explicitly deploy in the Portal, wait for successful completion,
-and verify the root and health endpoints again. Pushing source by itself is not
-a deployment.
-
-To try a different public greeting locally, stop the app first and run:
-
-```sh
-SAMPLE_GREETING="Welcome" dotnet bin/sample-publish/BuilderDotnetSample.dll
-```
-
-`GET /` now returns HTML displaying `Welcome`. Unset or empty values use `Hello`.
-The greeting is HTML-encoded as text. **Never put a secret in
-`SAMPLE_GREETING`: its value is returned publicly without authentication.**
-
-For a deployed app, add `SAMPLE_GREETING` in Portal **Variables**. **Save only**
-persists desired values but does not change a running version; explicitly deploy
-to apply them. **Save and deploy** captures them in a new version. Wait for
-completion and verify the greeting. Activating a retained version uses that
-version's historical values. See the
-[variables guide](https://builder.appservice.azure.com/docs/guides/variables/).
-Do not override the reserved `PORT` variable.
-
-### Cleanup
-
-Stop a local run with Ctrl+C. When finished with the preview, delete **only the
-app you created** through the Portal, confirm its identity, and wait for deletion
-to complete. Do not delete shared resource groups or unrelated resources. App
-deletion does not remove your fork or separate resources.
-
-## Resources
-
-- [App Service Builder documentation](https://builder.appservice.azure.com/docs/)
-- [Portal quickstart](https://builder.appservice.azure.com/docs/quickstarts/portal/)
-- [Samples](https://builder.appservice.azure.com/docs/samples/)
-- [Runtime requirements](https://builder.appservice.azure.com/docs/reference/runtimes/)
-- [Variables guide](https://builder.appservice.azure.com/docs/guides/variables/)
-- [Contributing](CONTRIBUTING.md) and [Microsoft Open Source Code of Conduct](.github/CODE_OF_CONDUCT.md)
-- [MIT license](LICENSE.md)
-
-For security concerns, follow the [Microsoft Security Response Center reporting
-guidance](https://www.microsoft.com/msrc/faqs-report-an-issue) rather than opening
-a public issue containing sensitive information.
-
-The product mark uses the supplied App Service Builder asset in `assets/AppServiceBuilder.svg`. Its SVG is inlined in the root page to preserve the existing routes and security policy. Keep the inline copy and asset in sync when updating the logo.
-
-Official ecosystem logo sources and trademark notices are documented in
-[assets/NOTICE.md](assets/NOTICE.md). Artwork is stored locally and inlined;
-no remote image or font requests are needed to render the root page.
+Gespeichert werden Name, E-Mail, Reservationen und Check-ins (Zeitpunkt, akzeptierte Version der Erklärung). Die Anwesenheitsliste ist nur für Admins sichtbar. Wie lange Check-in-Daten aufbewahrt werden, legt ihr intern fest. Eine automatische Löschung ist noch nicht eingebaut.

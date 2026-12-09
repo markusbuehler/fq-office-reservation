@@ -1,12 +1,16 @@
+using FqOfficeReservation.Infrastructure;
+using FqOfficeReservation.Web;
+
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://0.0.0.0:8080");
+if (string.IsNullOrEmpty(builder.Configuration["urls"]) && string.IsNullOrEmpty(builder.Configuration["Kestrel:Endpoints:Http:Url"]))
+    builder.WebHost.UseUrls("http://0.0.0.0:8080"); // App Service Builder expects port 8080
+
+builder.AddOfficeApp();      // services, cookie auth, policies (no external packages)
+builder.AddInfrastructure(); // Azure SQL / in-memory store, Entra ID, e-mail
+
 var app = builder.Build();
-
-app.MapGet("/health", () => Results.Text("OK\n"));
-app.MapGet("/", () =>
-{
-    var greeting = Environment.GetEnvironmentVariable("SAMPLE_GREETING");
-    return Results.Content(DemoPage.Render(string.IsNullOrEmpty(greeting) ? "Hello" : greeting), "text/html; charset=utf-8");
-});
-
+await app.InitializeInfrastructureAsync();
+app.UseOfficeApp();
 app.Run();
+
+public partial class Program;
